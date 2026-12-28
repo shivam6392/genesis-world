@@ -1,36 +1,27 @@
 # GENESIS project status and evidence
 
-This file is the durable milestone tracker. Mark only evidence-backed work complete. "Development" does not mean published, and "published" does not mean production-ready.
+Started 28 December 2026. This is a tested early developer alpha, not a production-scale service.
 
-**Started:** 28 December 2026. Initial development is coordinated across the engine/API, browser UI, integration, documentation, deployment and verification workstreams.
-
-| Workstream | Status | Evidence required to close |
-| --- | --- | --- |
-| Architecture and contributor docs | In repository draft | Review current source and commands for consistency |
-| Simulation engine | In development | Engine code + deterministic/recovery/bounds tests |
-| API / live events | In development | Actual request/response smoke and reconnect tests |
-| Frontend / planet / studio | In development | Build pass and live browser interaction |
-| Database and persistence | Local checkpoint approach intended | Verified restart/restore; production durable storage not established |
-| Integration and CI | In development | Clean install, tested build, CI workflow and actual run |
-| Public GitHub repository | Pending verification | Confirmed repository URL and commit |
-| Public website and API | Not yet verified | Live HTTPS URLs, actual smoke test, persistence evidence |
-| Security | Initial boundary and policy designed | Validation/rate/recovery tests and public authentication review |
-| Performance | No figures published | Hardware, workload, seed, repeat count, timings and memory |
-| Community launch | Drafts prepared for review | Verified demo, announcement approval and actual launch |
-| Advanced identity, tournament, replay and multi-world | Planned | See [ROADMAP.md](ROADMAP.md) |
-
-## Release evidence log
-
-| Gate | Actual result |
+| Workstream | Status |
 | --- | --- |
-| Server unit/integration tests | Pending capture |
-| Frontend build/tests | Pending capture |
-| Combined UI/API smoke | Pending capture |
-| Mobile/accessibility checks | Pending capture |
-| Persistence/failure recovery | Pending capture |
-| Performance benchmark | Pending capture |
-| Security assessment | Pending capture; no independent security audit |
-| Repository and deployment | URLs pending |
-| External spending | No verified paid-resource purchase; provider costs not yet evaluated for actual provisioning |
+| Deterministic artificial life / single world | Implemented; 48×24 terrain, four founders, genetics, variation, reproduction, predator-prey, resource pressure, climate, hazards, caps and metrics |
+| Persistent Node HTTP / SSE engine | Implemented; autonomous ticks and atomic file restart verified; optional PostgreSQL writer implemented, live DB unverified at publication |
+| 3D frontend and private studio | Implemented; React/TypeScript build, Five frontend tests, actual API and preview smoke |
+| GitHub repo | Public source at https://github.com/shivam6392/genesis-world |
+| Open-source docs and launch | Prepared; public announcements not posted |
+| Cloudflare Worker / D1 | Alternate request-driven adapter implemented, four mock tests; real D1 unverified |
+| Render deployment | Free alpha blueprint prepared; live deployment pending |
+| Authentication, moderated global publishing | Not implemented; public guest mutations disabled by default |
+| Multi-world simulation, competitions, replay, creator identity, notifications | Roadmap |
 
-Update this page in reviewed commits; avoid overwriting prior result context. Keep benchmark seeds and environment details. Record error messages and scope of failures rather than inventing a passing result. No production readiness claim until the public-alpha gates are met.
+## Verification log — 28 December 2026
+
+- Node server: 8/8 passed, deterministic replay, ecological constraints, persistence recovery, HTTP/SSE, validation and guest gate.
+- Edge D1 mock: 4/4 passed; CAS, bounded catch-up, API/SSE and body validation. This is not a live cloud database test.
+- Web: 5/5 Vitest tests passed; TypeScript and Vite production build completed.
+- Local combined smoke: server-served compiled HTML, 72 initial creatures, 4 species, 1,152 terrain positions, independent tick advancement, private sandbox (36 ticks). No synthetic live counters.
+- Fixed-seed microbenchmark (Node 24.24.0, Linux, seed 101042, 500 in-memory ticks): mean 1.27 ms, p95 3.24 ms, max 6.36 ms; peak 1,056 creatures; final 426, snapshot 160,217 bytes. Excludes IO, networking and concurrent clients. Results vary; not a production load benchmark.
+- npm production dependency audit: 0 vulnerabilities reported for server and web at check time; not an independent security assessment.
+- Browser/mobile visual, accessibility and load tests: pending; Docker not available on local environment.
+- Public deployment: Render free compute sleeps after inactivity; free Postgres expires after 30 days. No claim of 24/7 service or indefinite world retention. Dedicated database with no public IP access; external billing resources not authorized.
+- Production limitations and launch gates: see ROADMAP.md and SECURITY.md.

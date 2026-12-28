@@ -1,0 +1,15 @@
+name: Bug report
+description: Report reproducible simulation or UI behavior.
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include seed, tick, settings, browser/Node version, expected and actual results. Do not include secrets or personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots (sanitized)

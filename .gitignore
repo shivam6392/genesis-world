@@ -10,3 +10,7 @@ data/
 server/data/
 *.sqlite
 .DS_Store
+
+*.tsbuildinfo
+.wrangler/
+.openai/

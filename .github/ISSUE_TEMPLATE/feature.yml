@@ -1,0 +1,11 @@
+name: Feature proposal
+description: Suggest an improvement to life, ecosystems or creator tools.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Problem and proposed solution
+      description: Explain the gameplay or scientific benefit and testable acceptance criteria.
+    validations:
+      required: true

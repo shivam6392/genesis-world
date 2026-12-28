@@ -43,3 +43,15 @@ test('server ticks independently of browser and rejects excess write volume',asy
  assert.equal((await post(base,'/api/species',payload)).status,429);
  }finally{await app?.close();await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('production gate rejects public guest publication but allows previews',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'genesis-readonly-'));let app;
+ try{
+  let base;({app,base}=await setup(dir,{allowGuestPublish:false}));
+  const status=await (await fetch(base+'/api/health')).json();assert.equal(status.guestPublish,false);
+  const before=await (await fetch(base+'/api/world')).json();
+  const denied=await post(base,'/api/species',payload);assert.equal(denied.status,403);assert.match((await denied.json()).error,/private species preview/);
+  assert.equal((await post(base,'/api/species/preview',payload)).status,200);
+  assert.deepEqual(await (await fetch(base+'/api/world')).json(),before);
+ }finally{await app?.close();await fs.rm(dir,{recursive:true,force:true});}
+});

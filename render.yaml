@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: genesis-world
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TICK_MS
+        value: "15000"
+      - key: ALLOW_GUEST_PUBLISH
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: genesis-world-db
+          property: connectionString
+databases:
+  - name: genesis-world-db
+    plan: free
+    region: singapore
+    databaseName: genesis
+    user: genesis
+    ipAllowList: []

@@ -1,0 +1,24 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm --prefix server ci --ignore-scripts
+      - run: npm --prefix web ci
+      - run: npm --prefix server test
+      - run: npm --prefix edge test
+      - run: npm --prefix web test
+      - run: npm --prefix web run build
+      - run: npm --prefix server audit --omit=dev --audit-level=high
+      - run: npm --prefix web audit --omit=dev --audit-level=high

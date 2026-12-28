@@ -1,0 +1,22 @@
+services:
+  genesis:
+    build: .
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      WORLD_FILE: /app/server/data/genesis.json
+      ALLOW_GUEST_PUBLISH: "false"
+    volumes:
+      - genesis-state:/app/server/data
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1
+volumes:
+  genesis-state:

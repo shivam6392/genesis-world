@@ -46,7 +46,7 @@ async function serveStatic(req,res,pathname,root){
   res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length,'Cache-Control':filepath.includes(path.sep+'assets'+path.sep)?'public, max-age=31536000, immutable':'no-cache'});
   res.end(req.method==='HEAD'?undefined:bytes);return true;
 }
-export async function createServer({file=process.env.WORLD_FILE??path.resolve('data/genesis.json'),seed=Number(process.env.WORLD_SEED??101042),intervalMs=Number(process.env.TICK_MS??1400),origin=process.env.WEB_ORIGIN??'',databaseUrl=process.env.DATABASE_URL??'',autoTick=true,staticRoot=ROOT,logger=console,maxClients=MAX_CLIENTS}={}){
+export async function createServer({file=process.env.WORLD_FILE??path.resolve('data/genesis.json'),seed=Number(process.env.WORLD_SEED??101042),intervalMs=Number(process.env.TICK_MS??1400),origin=process.env.WEB_ORIGIN??process.env.RENDER_EXTERNAL_URL??'',databaseUrl=process.env.DATABASE_URL??'',allowGuestPublish=process.env.ALLOW_GUEST_PUBLISH===undefined?process.env.NODE_ENV!=='production':process.env.ALLOW_GUEST_PUBLISH==='true',autoTick=true,staticRoot=ROOT,logger=console,maxClients=MAX_CLIENTS}={}){
   if(!Number.isFinite(intervalMs)||intervalMs<100||intervalMs>60_000)throw new Error('TICK_MS must be between 100 and 60000.');
   const store=databaseUrl?new PostgresStore(databaseUrl):new Store(file);let state=await store.load(seed);
   const stream=new EventEmitter();stream.setMaxListeners(0);
@@ -67,7 +67,7 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
       if(stopped||storageError)throw Object.assign(new Error('World storage is unavailable.'),{status:503});
       const candidate=structuredClone(state);
       const result=fn(candidate);
-      try{await store.save(candidate);}catch(e){storageError=e;logger.error?.('World snapshot failed: '+e.message);throw Object.assign(new Error('World storage is unavailable.'),{status:503});}
+      try{await store.save(candidate);}catch(e){storageError=e;logger.error?.('World snapshot failed ('+(databaseUrl?'postgresql':'atomic-file')+').');throw Object.assign(new Error('World storage is unavailable.'),{status:503});}
       state=candidate;
       const image=JSON.stringify(snapshot(state));
       stream.emit('world',image);
@@ -79,7 +79,7 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
   let timer;
   const schedule=()=>{
     if(stopped||!autoTick)return;
-    timer=setTimeout(async()=>{try{await tick();}catch(e){if(!stopped)logger.warn?.('Tick paused: '+e.message);}if(!storageError)schedule();},intervalMs);
+    timer=setTimeout(async()=>{try{await tick();}catch(e){if(!stopped)logger.warn?.('Tick paused: world state unavailable.');}if(!storageError)schedule();},intervalMs);
     timer.unref?.();
   };
   const server=http.createServer(async(req,res)=>{
@@ -98,7 +98,7 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
       if(req.method==='OPTIONS'){res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'});return res.end();}
       const isWrite=req.method==='POST';
       if(!rate(req,isWrite)){res.setHeader('Retry-After','60');return respond(res,429,{error:'Rate limit exceeded. Retry in one minute.'});}
-      if(req.method==='GET'&&pathname==='/api/health')return respond(res,storageError?503:200,{status:storageError?'degraded':'ok',tick:state.tick,worldId:state.worldId,persistence:databaseUrl?'postgresql':'atomic-file',realtime:'sse'});
+      if(req.method==='GET'&&pathname==='/api/health')return respond(res,storageError?503:200,{status:storageError?'degraded':'ok',tick:state.tick,worldId:state.worldId,persistence:databaseUrl?'postgresql':'atomic-file',realtime:'sse',guestPublish:allowGuestPublish});
       if(req.method==='GET'&&pathname==='/api/world'){return respond(res,200,snapshot(state));}
       if(req.method==='GET'&&pathname==='/api/species')return respond(res,200,state.species);
       if(req.method==='GET'&&pathname==='/api/leaderboard')return respond(res,200,leaderboard(state));
@@ -118,6 +118,7 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
         return;
       }
       if(req.method==='POST'&&pathname==='/api/species'){
+        if(!allowGuestPublish){req.resume();return respond(res,403,{error:'Global species publishing is disabled on this server. You can still run a private species preview.'});}
         const payload=await readJson(req);
         const result=await mutate(w=>publishSpecies(w,payload,'Guest'));
         return respond(res,201,result);
@@ -127,7 +128,7 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
       }
       respond(res,404,{error:'Not found'});
     }catch(e){
-      if(!(e instanceof ValidationError)&&!e.status)logger.error?.('Request failed',id,e.message);
+      if(!(e instanceof ValidationError)&&!e.status)logger.error?.('Unexpected request failure',id);
       if(!res.headersSent)respond(res,e instanceof ValidationError?400:e.status??500,{error:e instanceof ValidationError||e.status?e.message:'Internal server error.',requestId:id});
       else res.end();
     }finally{
@@ -143,7 +144,8 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
   }};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
-  const port=Number(process.env.PORT??3001),app=await createServer();
+  const port=Number(process.env.PORT??3001);
+  let app;try{app=await createServer();}catch{console.error('GENESIS startup failed: check storage availability, configuration, and single-writer ownership.');process.exit(1);}
   app.server.listen(port,process.env.HOST??'0.0.0.0',()=>console.log('GENESIS server listening on '+port));
   const stop=async()=>{await app.close();process.exit(0);};
   process.once('SIGTERM',stop);process.once('SIGINT',stop);

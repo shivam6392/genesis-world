@@ -18,7 +18,7 @@ GENESIS is an open-source, browser-first artificial-life project. Instead of tre
 - **The Evolution Ledger** — observe population trends and ecological events.
 - **The Community** — contribute via GitHub with an auditable trail of proposed changes.
 
-These are the initial product surfaces being developed. A build, a successful test, or a local demo does not establish a production service, claimed active users, scientific validity, or independent 24/7 uptime. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for release evidence and [ROADMAP.md](ROADMAP.md) for the remaining capabilities.
+These are the implemented early-alpha product surfaces. A build, a successful test, or a local demo does not establish a production service, claimed active users, scientific validity, or independent 24/7 uptime. See [PROJECT_STATUS.md](PROJECT_STATUS.md) for release evidence and [ROADMAP.md](ROADMAP.md) for the remaining capabilities.
 
 ## Quick start (local development)
 
@@ -46,6 +46,7 @@ curl http://localhost:3001/api/world
 npm --prefix server test
 npm --prefix server run bench
 npm --prefix web test
+npm --prefix edge test
 npm --prefix web run build
 ```
 
@@ -85,7 +86,7 @@ flowchart LR
   E -.-> F["Future: world partitions + durable database"]
 ```
 
-The public protocol is data, not user-provided executable code. The project starts with a bounded single-authority simulation and grows into partitioned worlds only as load measurements justify it. [Architecture and scientific limitations](ARCHITECTURE.md).
+The public protocol is data, not user-provided executable code. The project starts with a bounded single-authority simulation. Local autonomous ticks are verified; the Render free alpha blueprint uses a private PostgreSQL database, but free hosting sleeps and the free database expires after 30 days. The alternative Edge/D1 adapter is request-driven, not continuously active. Partitioned worlds remain future work. [Architecture and scientific limitations](ARCHITECTURE.md).
 
 ## What's next?
 
