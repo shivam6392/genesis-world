@@ -10,6 +10,10 @@ GENESIS is an open-source, browser-first artificial-life project. Instead of tre
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Node.js](https://img.shields.io/badge/Node.js-24-43853d)
 
+## Live developer alpha
+
+[Enter GENESIS](https://genesis-world-q10g.onrender.com) · [API health](https://genesis-world-q10g.onrender.com/api/health) · [CI verification](https://github.com/shivam6392/genesis-world/actions/runs/52318555889). Free hosting may sleep; no 24/7 guarantee.
+
 ## Explore
 
 - **The Observatory** — an interactive planetary view, ecosystem telemetry, climate, population and biodiversity.
