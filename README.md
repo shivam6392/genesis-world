@@ -1,6 +1,8 @@
-# GENESIS · The Internet's Living World
+# GENESIS · Build Your Digital World
 
-**Create a species. Release it into a living digital planet. Watch what survives.**
+**Your real-world contributions build your virtual world.**
+
+[Explore GENESIS City](https://genesis-world-q10g.onrender.com/#city) · [City documentation](CITY.md) · [Unity source](unity) · [City implementation tracker](PROJECT_STATUS_CITY.md). The previous ecological simulation is preserved as the Observatory. City guest credits and real GitHub rewards are distinct.
 
 GENESIS is an open-source, browser-first artificial-life project. Instead of treating a simulation as a disposable play session, GENESIS is designed around a shared, continuously evolving world where community authors can contribute reproducible species definitions and observe the ecological consequences.
 

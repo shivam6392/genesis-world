@@ -1,0 +1,8 @@
+{
+ "name":"Genesis.EditorTests",
+ "rootNamespace":"Genesis.Tests",
+ "references":["Genesis.Runtime"],
+ "includePlatforms":["Editor"],
+ "optionalUnityReferences":["TestAssemblies"],
+ "autoReferenced":false
+}

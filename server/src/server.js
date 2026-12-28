@@ -6,6 +6,7 @@ import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {LIMITS,GENOME,ValidationError,publishSpecies,tickWorld,snapshot,leaderboard,previewSpecies} from './engine.js';
 import {Store,PostgresStore} from './persistence.js';
+import {createCityService} from './city/index.js';
 const ROOT=path.resolve(fileURLToPath(new URL('../../web/dist',import.meta.url)));
 const MINUTE=60_000, MAX_BODY=8192, MAX_CLIENTS=48, MAX_BUCKETS=1024;
 const MIME={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.mjs':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.ico':'image/x-icon','.woff2':'font/woff2','.json':'application/json; charset=utf-8'};
@@ -46,9 +47,10 @@ async function serveStatic(req,res,pathname,root){
   res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length,'Cache-Control':filepath.includes(path.sep+'assets'+path.sep)?'public, max-age=31536000, immutable':'no-cache'});
   res.end(req.method==='HEAD'?undefined:bytes);return true;
 }
-export async function createServer({file=process.env.WORLD_FILE??path.resolve('data/genesis.json'),seed=Number(process.env.WORLD_SEED??101042),intervalMs=Number(process.env.TICK_MS??1400),origin=process.env.WEB_ORIGIN??process.env.RENDER_EXTERNAL_URL??'',databaseUrl=process.env.DATABASE_URL??'',allowGuestPublish=process.env.ALLOW_GUEST_PUBLISH===undefined?process.env.NODE_ENV!=='production':process.env.ALLOW_GUEST_PUBLISH==='true',autoTick=true,staticRoot=ROOT,logger=console,maxClients=MAX_CLIENTS}={}){
+export async function createServer({file=process.env.WORLD_FILE??path.resolve('data/genesis.json'),seed=Number(process.env.WORLD_SEED??101042),intervalMs=Number(process.env.TICK_MS??1400),origin=process.env.WEB_ORIGIN??process.env.RENDER_EXTERNAL_URL??'',databaseUrl=process.env.DATABASE_URL??'',allowGuestPublish=process.env.ALLOW_GUEST_PUBLISH===undefined?process.env.NODE_ENV!=='production':process.env.ALLOW_GUEST_PUBLISH==='true',autoTick=true,staticRoot=ROOT,logger=console,maxClients=MAX_CLIENTS,cityFile=process.env.CITY_FILE??file+'.city'}={}){
   if(!Number.isFinite(intervalMs)||intervalMs<100||intervalMs>60_000)throw new Error('TICK_MS must be between 100 and 60000.');
   const store=databaseUrl?new PostgresStore(databaseUrl):new Store(file);let state=await store.load(seed);
+  const city=await createCityService({databaseUrl,file:cityFile,logger,origin}).catch(async error=>{await store.close?.();throw error;});
   const stream=new EventEmitter();stream.setMaxListeners(0);
   const sessions=new Set(),buckets=new Map();let queue=Promise.resolve(),storageError=null,stopped=false;
   const rate=(req,isWrite)=>{
@@ -102,7 +104,8 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
       const localOrigin=(req.socket.encrypted?'https://':'http://')+req.headers.host;
       if(requestedOrigin&&requestedOrigin!==origin&&requestedOrigin!==localOrigin)return respond(res,403,{error:'Origin not allowed'});
       if(origin&&requestedOrigin===origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin');}
-      if(req.method==='OPTIONS'){res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'});return res.end();}
+      if(req.method==='OPTIONS'){res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization'});return res.end();}
+      if(pathname.startsWith('/api/city/')){await city.handle(req,res,pathname);return;}
       const isWrite=req.method==='POST';
       if(!rate(req,isWrite)){res.setHeader('Retry-After','60');return respond(res,429,{error:'Rate limit exceeded. Retry in one minute.'});}
       if(req.method==='GET'&&pathname==='/api/health')return respond(res,storageError?503:200,{status:storageError?'degraded':'ok',tick:state.tick,worldId:state.worldId,persistence:databaseUrl?'postgresql':'atomic-file',realtime:'sse',guestPublish:allowGuestPublish});
@@ -146,7 +149,7 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
   schedule();
   return {server,tick,getState:()=>structuredClone(state),async close(){
     stopped=true;clearTimeout(timer);for(const res of sessions)res.end();sessions.clear();
-    await queue.catch(()=>{});await store.close?.();
+    await queue.catch(()=>{});await city.close();await store.close?.();
     if(server.listening){server.closeIdleConnections?.();await new Promise((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
   }};
 }
