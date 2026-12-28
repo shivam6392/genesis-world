@@ -70,7 +70,7 @@ test('versioned construction aliases normalize to legacy IDs, leaderboard has on
 });
 
 test('rotated footprint remains inside plot on every floor; 4 meter road gap untouched',()=>{
- const s=newCity(),first=guest(s),second=guest(s),p=first.property;assert.equal(second.property.x,p.x+p.width+4);
+ const s=newCity(),first=guest(s),second=guest(s),p=first.property;assert.ok(Math.floor(second.property.x/24)!==Math.floor(p.x/24)||Math.floor(second.property.z/24)!==Math.floor(p.z/24));assert.ok(p.x%24+p.width<=20);assert.ok(p.z%24+p.depth<=20);
  const edge={...form(p.id,'rotated','wall',{x:1,y:3,z:1}),floor:1,rotation:{x:0,y:90,z:0}};
  assert.throws(()=>construct(s,first.user.id,edge),/outside/);
  const safe={...edge,requestId:'safe',position:{x:1,y:3,z:2}};assert.equal(construct(s,first.user.id,safe).result.placement.floor,1);

@@ -18,7 +18,7 @@ export async function createCityService({databaseUrl=process.env.DATABASE_URL??'
  const store=await (databaseUrl?new CityPostgresStore(databaseUrl):new CityFileStore(file)).init();
  let queue=Promise.resolve(),stopped=false;
  const streams=new Set(),buckets=new Map(),discover=createDiscovery();
- function limit(req,category){let now=Date.now(),ip=req.socket.remoteAddress??'unknown';if(buckets.size>=1024&&!buckets.has(ip)){for(const [k,v] of buckets)if(v.until<now)buckets.delete(k);if(buckets.size>=1024)throw new CityError(429,'Rate limit exceeded.');}let b=buckets.get(ip);if(!b||b.until<now){b={until:now+60000,guest:0,write:0,read:0,discover:0};buckets.set(ip,b);}b[category]++;if(b[category]>{guest:3,write:30,read:180,discover:5}[category])throw new CityError(429,'Rate limit exceeded.');}
+ function limit(req,category){let now=Date.now(),ip=req.socket.remoteAddress??'unknown';if(buckets.size>=1024&&!buckets.has(ip)){for(const [k,v] of buckets)if(v.until<now)buckets.delete(k);if(buckets.size>=1024)throw new CityError(429,'Rate limit exceeded.');}let b=buckets.get(ip);if(!b||b.until<now){b={until:now+60000,guest:0,write:0,read:0,discover:0};buckets.set(ip,b);}b[category]++;if(b[category]>{guest:3,write:30,read:180,discover:15}[category])throw Object.assign(new CityError(429,'Rate limit exceeded.'),{retryAfter:Math.max(1,Math.ceil((b.until-now)/1000))});}
  function publish(state){const data='event: city\ndata: '+JSON.stringify(world(state))+'\n\n';for(const res of streams){if(res.destroyed||res.writableEnded){streams.delete(res);continue;}if(!res.write(data)){streams.delete(res);res.end();}}}
  function mutate(fn){
   const task=queue.catch(()=>{}).then(async()=>{if(stopped)throw new CityError(503,'City unavailable.');
@@ -55,7 +55,7 @@ export async function createCityService({databaseUrl=process.env.DATABASE_URL??'
     streams.add(res);const heartbeat=setInterval(()=>{if(!res.write(': heartbeat\n\n'))res.end();},15000);heartbeat.unref();res.on('close',()=>{streams.delete(res);clearInterval(heartbeat);});return true;
    }
    send(res,404,{error:'Not found'});
-  }catch(e){if(!(e instanceof CityError))logger.error?.('City request failed.');if(!res.headersSent)send(res,e instanceof CityError?e.status:503,{error:e instanceof CityError?e.message:'City storage unavailable.'});else res.end();}
+  }catch(e){if(!(e instanceof CityError))logger.error?.('City request failed.');if(!res.headersSent){if(Number.isSafeInteger(e.retryAfter))res.setHeader('Retry-After',String(e.retryAfter));send(res,e instanceof CityError?e.status:503,{error:e instanceof CityError?e.message:'City storage unavailable.'});}else res.end();}
   return true;
  }
  return {handle,loginVerified,applyRewards,applyVerifiedGitHubRewards:applyRewards,resolveSession,async close(){stopped=true;for(const res of streams)res.end();await queue.catch(()=>{});await store.close();}};

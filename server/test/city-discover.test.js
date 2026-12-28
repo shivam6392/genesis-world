@@ -25,3 +25,17 @@ test('OAuth app authenticates official public requests server-side and respects 
  await assert.rejects(()=>d('someone'),e=>e.status===429);await assert.rejects(()=>d('other'),/cooldown/);assert.equal(calls,1);
  now+=91000;await assert.rejects(()=>d('other'),e=>e.status===429);assert.equal(calls,2);
 });
+
+test('rolling authenticated global budget, case-insensitive cache and retry timing',async()=>{
+ let now=100_000,calls=0;const d=createDiscovery({clientId:'app',clientSecret:'secret',clock:()=>now,fetchImpl:async url=>{calls++;if(url.includes('/users/'))return Response.json({id:calls,login:url.split('/').at(-1),type:'User'});return Response.json({total_count:1});}});
+ for(let i=0;i<20;i++)await d('user'+i);
+ assert.equal(calls,40);
+ await assert.rejects(()=>d('user20'),e=>e.status===429&&e.retryAfter===60);
+ assert.equal((await d('USER0')).login,'user0');assert.equal(calls,40);
+ now+=60_001;await d('user20');assert.equal(calls,42);
+});
+test('identical overlapping requests share one upstream lookup',async()=>{
+ let calls=0,released;const barrier=new Promise(r=>{released=r;});
+ const d=createDiscovery({fetchImpl:async url=>{calls++;if(url.includes('/users/')){await barrier;return Response.json({id:1,login:'same',type:'User'});}return Response.json({total_count:1});}});
+ const first=d('same'),second=d('SAME');released();assert.deepEqual(await first,await second);assert.equal(calls,2);
+});

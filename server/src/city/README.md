@@ -36,3 +36,11 @@ GET /api/city/discover?login=some-user is a public, on-demand GitHub preview, no
 ### Verified persistent GitHub sign-in
 
 After OAuth verification, a server-only login hook looks up the stable numeric GitHub identity and recovers the corresponding account, land and credits across devices. An unknown verified identity gets one new property; a repeat login never creates another property. Up to three 8-hour sessions per linked account may coexist; old/expired sessions are revoked or trimmed. The hook accepts only a server-retrieved verified result and cannot be called directly by a client. Guest-only accounts still have no durable recovery after expiration unless linked before expiry.
+
+### Irregular districts
+
+New plot allocation uses deterministic, nonsequential parcel selection within four city districts. Each new plot has an irregular 14–20m width and depth and an offset within a 20m road-safe parcel; roads retain 4m corridors on the 24m lattice. The allocator skips every occupied parcel, including legacy plots. No migration moves or resizes existing plots or placements. Local coordinates remain relative to the actual plot origin. Rendering should anchor road coordinates to the parcel lattice and use actual property width/depth for placement and camera framing. The same authoritative rotated-footprint checks apply at every permitted floor.
+
+### Discovery request budgets
+
+Discovery allows 15 requests per IP per minute. Cache hits do not use the upstream budget; lookups are cached case-insensitively (up to 64 for five minutes) and overlapping requests for the same username share the same upstream operation. At most 2 new lookups run concurrently. A rolling process-wide budget permits 20 newly initiated upstream lookups per 60 seconds using configured GitHub application credentials, or 8 without credentials. GitHub response cooldowns and retry/reset headers are honored, with Retry-After provided to clients on rate-limit responses. These are process-local controls; for horizontally replicated application instances add a shared distributed limiter before scaling. The provider's quotas are never bypassed.

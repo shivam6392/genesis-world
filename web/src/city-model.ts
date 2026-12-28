@@ -23,4 +23,22 @@ export const number=(n:number)=>new Intl.NumberFormat('en',{maximumFractionDigit
 
 // Display windows vertically centred within their server-selected floor; no mutation of coordinates.
 export function displayLift(a:Asset,scale:Vector){return a.id==='window'?Math.max(0,(3-a.size.y*scale.y)/2):0}
-export const DEMO_PROFILES=['octocat','torvalds','gaearon','sindresorhus'] as const;
+export function visibleBuilderName(name?:string,publicProfile?:boolean,own=false){if(own)return name?.trim()&&!/^Builder\s+\d+$/i.test(name.trim())?name.trim():'Your property';return publicProfile&&name?.trim()&&!/^Builder\s+\d+$/i.test(name.trim())?name.trim():'Private plot'}
+export type TrafficRoute={axis:'x'|'z';lane:number;start:number;length:number;phase:number;speed:number}
+// One vehicle per reserved road segment. Longitudinal routes never enter a 4m junction.
+export function trafficRoutes(baseX:number,baseZ:number):TrafficRoute[]{
+ return [
+  {axis:'x',lane:baseZ-2+.8,start:baseX-24+2,length:16,phase:2,speed:2.4},
+  {axis:'z',lane:baseX-2-.8,start:baseZ+24+2,length:16,phase:7,speed:2.1},
+  {axis:'x',lane:baseZ+22-.8,start:baseX+2,length:16,phase:12,speed:2.8},
+  {axis:'z',lane:baseX+22+.8,start:baseZ-24+2,length:16,phase:5,speed:2.5},
+  {axis:'x',lane:baseZ-26+.8,start:baseX+24+2,length:16,phase:3,speed:2.2},
+  {axis:'z',lane:baseX+46-.8,start:baseZ+2,length:16,phase:8,speed:2.6},
+  {axis:'x',lane:baseZ+46+.8,start:baseX-24+2,length:16,phase:10,speed:2.3},
+  {axis:'z',lane:baseX-26-.8,start:baseZ+2,length:16,phase:4,speed:2.7}
+ ]
+}
+export function daylightAt(hours:number){
+ const h=((hours%24)+24)%24,light=Math.max(0,Math.sin((h-6)/12*Math.PI)),twilight=Math.max(0,1-Math.min(Math.abs(h-6),Math.abs(h-18))/2);
+ return {hour:h,light,twilight,period:h<5||h>=20?'Night':h<8?'Sunrise':h<17?'Daylight':h<20?'Sunset':'Night',sky:h<5||h>=20?'#142b44':h<8?'#b8a896':h>=17?'#ba9a84':'#afc9cb'}
+}
