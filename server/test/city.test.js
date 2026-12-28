@@ -55,3 +55,62 @@ test('verified server-side GitHub reward hook binds identity and deduplicates aw
  assert.equal(applyVerifiedRewards(state,first.user.id,verified,now).wallet.balance,550);
  assert.throws(()=>applyVerifiedRewards(state,second.user.id,verified,now),/already linked/);
 });
+
+test('versioned construction aliases normalize to legacy IDs, leaderboard has only actual pseudonymous ranked users',async()=>{
+ const {cityLeaderboard,world}=await import('../src/city/model.js');
+ const s=newCity(),g=guest(s),other=guest(s);
+ const v={...form(g.property.id,'native'),schemaVersion:1,action:'place_asset'};
+ const placed=construct(s,g.user.id,v).result;
+ assert.deepEqual(construct(s,g.user.id,form(g.property.id,'native')).result,placed);
+ assert.throws(()=>construct(s,g.user.id,{...v,schemaVersion:2}),/schema version/);
+ const a=cityLeaderboard(s);assert.equal(a.entries.length,2);assert.equal(a.entries[0].userId,g.user.id);assert.equal(a.entries[0].xp,0);
+ assert.equal(a.entries[0].constructionCount,1);assert.equal(a.entries[0].uniqueAssets,1);assert.equal(a.entries[0].houseTier,'starter');
+ assert.equal(world(s).plots[0].houseTier,'starter');
+ assert.ok(!('github' in a.entries[0]));assert.ok(!('balance' in a.entries[0]));
+});
+
+test('rotated footprint remains inside plot on every floor; 4 meter road gap untouched',()=>{
+ const s=newCity(),first=guest(s),second=guest(s),p=first.property;assert.equal(second.property.x,p.x+p.width+4);
+ const edge={...form(p.id,'rotated','wall',{x:1,y:3,z:1}),floor:1,rotation:{x:0,y:90,z:0}};
+ assert.throws(()=>construct(s,first.user.id,edge),/outside/);
+ const safe={...edge,requestId:'safe',position:{x:1,y:3,z:2}};assert.equal(construct(s,first.user.id,safe).result.placement.floor,1);
+ assert.throws(()=>construct(s,first.user.id,{...safe,requestId:'badfloor',position:{x:1,y:0,z:2}}),/floor/);
+ assert.throws(()=>construct(s,first.user.id,{...safe,requestId:'road',position:{x:21,y:3,z:2}}),/Invalid x/);
+});
+test('verified earned XP changes tier without disclosing GitHub login; repeated assets do not improve diversity',async()=>{
+ const {cityLeaderboard,applyVerifiedRewards}=await import('../src/city/model.js');
+ const state=newCity(),g=guest(state);const now=Date.now();
+ const result={identity:{id:57,login:'private-handle'},policyVersion:1,awards:[{eventId:'github:merged-pr:100',githubUserId:57,repositoryId:6,url:'https://github.com/example/test/pull/5',occurredAt:new Date(now).toISOString(),xp:100,credits:50,reason:'Third-party merged PR'}]};
+ applyVerifiedRewards(state,g.user.id,result,now);
+ construct(state,g.user.id,form(g.property.id,'chair1','chair',{x:2,y:0,z:2}));
+ construct(state,g.user.id,form(g.property.id,'chair2','chair',{x:4,y:0,z:4}));
+ let entry=cityLeaderboard(state).entries[0];assert.equal(entry.houseTier,'villa');assert.equal(entry.contributionCount,1);assert.equal(entry.xp,100);assert.equal(entry.uniqueAssets,1);assert.equal(entry.creatorMilestones.length,0);assert.ok(!JSON.stringify(entry).includes('private-handle'));
+ construct(state,g.user.id,form(g.property.id,'tree1','tree',{x:8,y:0,z:8}));
+ construct(state,g.user.id,form(g.property.id,'wall1','wall',{x:13,y:0,z:13}));
+ entry=cityLeaderboard(state).entries[0];assert.equal(entry.creatorMilestones[0].id,'creator');
+});
+
+test('profile consent, country filter, privacy on withdrawal, invalid country',async()=>{
+ const {updateProfile,cityLeaderboard,world}=await import('../src/city/model.js');
+ const s=newCity(),g=guest(s),other=guest(s);
+ updateProfile(s,g.user.id,{displayName:'Shivam Builder',country:'IN',publicProfile:false});
+ assert.equal(profile(s,g.user.id).user.country,'IN');assert.equal(world(s).plots[0].name,g.user.name);
+ assert.equal(world(s).plots[0].country,'GLOBAL');assert.equal(cityLeaderboard(s,'IN').entries.length,0);
+ updateProfile(s,g.user.id,{publicProfile:true});
+ assert.equal(world(s).plots[0].name,'Shivam Builder');assert.equal(cityLeaderboard(s,'IN').entries.length,1);
+ assert.throws(()=>updateProfile(s,g.user.id,{country:'ZZ',publicProfile:true}),/ISO/);
+ updateProfile(s,g.user.id,{publicProfile:false});assert.equal(world(s).plots[0].name,g.user.name);assert.equal(cityLeaderboard(s,'IN').entries.length,0);assert.equal(cityLeaderboard(s).entries.length,2);
+});
+
+test('verified sign-in recovers same account/plot and credits across devices with bounded sessions',async()=>{
+ const {loginVerifiedGitHub}=await import('../src/city/model.js');const s=newCity(),now=Date.now();
+ const verified={identity:{id:100,login:'persistent-builder'},policyVersion:1,awards:[]};
+ const first=loginVerifiedGitHub(s,verified,now);
+ construct(s,first.user.id,form(first.property.id,'persist'));
+ const second=loginVerifiedGitHub(s,{...verified,identity:{id:100,login:'renamed-builder'}},now+10);
+ assert.notEqual(first.token,second.token);assert.equal(second.user.id,first.user.id);assert.equal(second.property.id,first.property.id);assert.equal(second.wallet.balance,485);assert.equal(second.placements.length,1);assert.equal(s.plots.length,1);assert.equal(second.user.github.login,'renamed-builder');
+ assert.equal(authenticate(s,first.token,now+11),first.user.id);
+ loginVerifiedGitHub(s,verified,now+20);const fourth=loginVerifiedGitHub(s,verified,now+30);
+ assert.equal(s.sessions.length,3);assert.throws(()=>authenticate(s,first.token,now+31),/revoked/);
+ const future=loginVerifiedGitHub(s,verified,now+9*3600000);assert.equal(s.sessions.length,1);assert.equal(future.property.id,fourth.property.id);
+});

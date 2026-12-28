@@ -11,6 +11,8 @@ Native Unity project source for the same authoritative city as the browser and P
 5. Right drag rotates desktop camera; WASD or arrow keys move it; mouse wheel zooms. On mobile use one-finger swipe / two-finger pinch. Property movement is an orbit-camera preview, not a fully animated third-person avatar.
 6. The text builder submits supported natural-language requests, shows proposed command coordinates, then asks for confirmation. The server, not Unity, determines ownership, legality, price, collision and persistence.
 
+The four-meter city road gaps contain connected streets, sidewalks, intersection markings, lamps, and illustrative animated traffic. Public plot labels reflect server-supplied name/tier and verified GitHub status. Traffic and infrastructure are NOT server-owned assets or player activity.
+
 The original procedural asset meshes are built from Unity primitives using reusable material instances. Realistic glTF models, asset streaming/LOD, multiplayer avatars, character movement, accessibility and mobile optimization remain roadmap items.
 
 ## Synchronization and sessions

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import {CityError,catalog,authenticate,guest,profile,revoke,construct,world,interpret,applyVerifiedRewards} from './model.js';
+import {CityError,catalog,authenticate,guest,profile,revoke,construct,world,interpret,applyVerifiedRewards,cityLeaderboard,updateProfile,loginVerifiedGitHub} from './model.js';
+import {createDiscovery} from './discover.js';
 import {CityFileStore,CityPostgresStore} from './store.js';
 const MAX_BODY=8192,MAX_SESSIONS=32;
 const send=(res,status,data)=>{if(res.destroyed)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
@@ -16,8 +17,8 @@ function json(req){return new Promise((resolve,reject)=>{
 export async function createCityService({databaseUrl=process.env.DATABASE_URL??'',file=process.env.CITY_FILE??path.resolve('data/city.json'),logger=console,origin=process.env.WEB_ORIGIN??''}={}){
  const store=await (databaseUrl?new CityPostgresStore(databaseUrl):new CityFileStore(file)).init();
  let queue=Promise.resolve(),stopped=false;
- const streams=new Set(),buckets=new Map();
- function limit(req,category){let now=Date.now(),ip=req.socket.remoteAddress??'unknown';if(buckets.size>=1024&&!buckets.has(ip)){for(const [k,v] of buckets)if(v.until<now)buckets.delete(k);if(buckets.size>=1024)throw new CityError(429,'Rate limit exceeded.');}let b=buckets.get(ip);if(!b||b.until<now){b={until:now+60000,guest:0,write:0,read:0};buckets.set(ip,b);}b[category]++;if(b[category]>{guest:3,write:30,read:180}[category])throw new CityError(429,'Rate limit exceeded.');}
+ const streams=new Set(),buckets=new Map(),discover=createDiscovery();
+ function limit(req,category){let now=Date.now(),ip=req.socket.remoteAddress??'unknown';if(buckets.size>=1024&&!buckets.has(ip)){for(const [k,v] of buckets)if(v.until<now)buckets.delete(k);if(buckets.size>=1024)throw new CityError(429,'Rate limit exceeded.');}let b=buckets.get(ip);if(!b||b.until<now){b={until:now+60000,guest:0,write:0,read:0,discover:0};buckets.set(ip,b);}b[category]++;if(b[category]>{guest:3,write:30,read:180,discover:5}[category])throw new CityError(429,'Rate limit exceeded.');}
  function publish(state){const data='event: city\ndata: '+JSON.stringify(world(state))+'\n\n';for(const res of streams){if(res.destroyed||res.writableEnded){streams.delete(res);continue;}if(!res.write(data)){streams.delete(res);res.end();}}}
  function mutate(fn){
   const task=queue.catch(()=>{}).then(async()=>{if(stopped)throw new CityError(503,'City unavailable.');
@@ -28,18 +29,22 @@ export async function createCityService({databaseUrl=process.env.DATABASE_URL??'
  const resolveSession=async bearer=>{const state=await store.read();return profile(state,authenticate(state,bearer));};
  const applyRewards=async (bearer,verified)=>mutate(s=>applyVerifiedRewards(s,authenticate(s,bearer),verified));
  const {createGitHubOAuth}=await import('./github-oauth.js');
- const oauth=createGitHubOAuth({resolveSession,applyRewards,origin,logger});
+ const loginVerified=verified=>mutate(s=>loginVerifiedGitHub(s,verified));
+ const oauth=createGitHubOAuth({resolveSession,applyRewards,loginVerified,origin,logger});
  async function handle(req,res,pathname){
   if(!pathname.startsWith('/api/city/'))return false;
   try{
    const route=pathname.slice('/api/city/'.length),method=req.method;
-   limit(req,method==='POST'?(route==='guest'?'guest':'write'):'read');
+   limit(req,method==='POST'?(route==='guest'?'guest':'write'):(route==='discover'?'discover':'read'));
    if(route.startsWith('github/'))return await oauth.handle(req,res,route,token(req));
    if(method==='GET'&&route==='catalog'){send(res,200,catalog);return true;}
+   if(method==='GET'&&route==='discover'){send(res,200,await discover(new URL(req.url,'http://localhost').searchParams.get('login')));return true;}
+   if(method==='GET'&&route==='leaderboard'){send(res,200,cityLeaderboard(await store.read(),new URL(req.url,'http://localhost').searchParams.get('country')??'GLOBAL'));return true;}
    if(method==='GET'&&route==='world'){send(res,200,world(await store.read()));return true;}
    if(method==='GET'&&route==='me'){const state=await store.read();send(res,200,profile(state,authenticate(state,token(req))));return true;}
    if(method==='POST'&&route==='guest'){req.resume();send(res,201,await mutate(s=>guest(s)));return true;}
    if(method==='POST'&&route==='logout'){req.resume();send(res,200,await mutate(s=>revoke(s,token(req))));return true;}
+   if(method==='POST'&&route==='profile'){const body=await json(req);send(res,200,await mutate(s=>updateProfile(s,authenticate(s,token(req)),body)));return true;}
    if(method==='POST'&&route==='construction'){const body=await json(req);send(res,200,await mutate(s=>construct(s,authenticate(s,token(req)),body)));return true;}
    if(method==='POST'&&route==='interpret'){const body=await json(req);send(res,200,interpret(body?.text));return true;}
    if(method==='GET'&&route==='events'){
@@ -53,5 +58,5 @@ export async function createCityService({databaseUrl=process.env.DATABASE_URL??'
   }catch(e){if(!(e instanceof CityError))logger.error?.('City request failed.');if(!res.headersSent)send(res,e instanceof CityError?e.status:503,{error:e instanceof CityError?e.message:'City storage unavailable.'});else res.end();}
   return true;
  }
- return {handle,applyRewards,applyVerifiedGitHubRewards:applyRewards,resolveSession,async close(){stopped=true;for(const res of streams)res.end();await queue.catch(()=>{});await store.close();}};
+ return {handle,loginVerified,applyRewards,applyVerifiedGitHubRewards:applyRewards,resolveSession,async close(){stopped=true;for(const res of streams)res.end();await queue.catch(()=>{});await store.close();}};
 }

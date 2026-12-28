@@ -1,9 +1,12 @@
 export type Vector={x:number;y:number;z:number}
-export type Plot={id:string;ownerId:string;x:number;z:number;width:number;depth:number}
+export type HouseTier='starter'|'villa'|'two-floors'|'tower'
+export type PublicProgress={name:string;verifiedGitHub:boolean;contributionCount:number;xp:number;constructionCount:number;uniqueAssets:number;categoryCount:number;houseTier:HouseTier;houseTierLabel:string;creatorMilestones:{id:string;label:string}[];country?:string;publicProfile?:boolean}
+export type Plot={id:string;ownerId:string;x:number;z:number;width:number;depth:number}&Partial<PublicProgress>
+export type CityLeaderboard={version:number;entries:(PublicProgress&{rank:number;builderRank?:number;userId:string})[];tiers:{id:HouseTier;label:string;minXp:number}[];creditSources:{id:string;label:string;credits?:number;xp?:number;refund?:number}[]}
 export type Asset={id:string;name:string;category:string;cost:number;size:Vector;color:string}
 export type Placement={id:string;propertyId:string;assetId:string;position:Vector;rotation:Vector;scale:Vector;floor:number}
 export type Wallet={balance:number;currency:string}
-export type CityUser={id:string;name:string;github?:{id:string;login:string};xp?:number;guest?:boolean}
+export type CityUser={id:string;name:string;github?:{id:string;login:string};xp?:number;guest?:boolean;displayName?:string|null;country?:string;publicProfile?:boolean}
 export type CityWorld={plots:Plot[];assets:Placement[];version:number}
 export type CityMe={user:CityUser;property:Plot;wallet:Wallet;placements:Placement[]}
 export type Session=Omit<CityMe,'placements'>&{token:string}

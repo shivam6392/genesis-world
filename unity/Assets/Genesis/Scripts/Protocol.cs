@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Genesis {
     [Serializable] public class Vec { public float x,y,z; public Vec(){} public Vec(float x,float y,float z) { this.x=x;this.y=y;this.z=z; } public Vector3 Unity()=>new Vector3(x,y,z); }
     [Serializable] public class Citizen { public string id,name; }
-    [Serializable] public class Plot { public string id,ownerId; public float x,z,width,depth; }
+    [Serializable] public class Plot { public string id,ownerId,name,houseTier,houseTierLabel; public float x,z,width,depth; public int xp,contributionCount; public bool verifiedGitHub; }
     [Serializable] public class Wallet { public int balance; public string currency; }
     [Serializable] public class Asset { public string id,name,category,color; public int cost; public Vec size; }
     [Serializable] public class Placement { public string id,propertyId,assetId; public Vec position,rotation,scale; public int floor; }

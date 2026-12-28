@@ -9,14 +9,14 @@ namespace Genesis {
         CityApi api; CityGeometry geometry; OrbitControls orbit; Camera sceneCamera;
         WorldSnapshot world; GuestSession session; CitizenState citizen;
         Dictionary<string,Asset> byId=new Dictionary<string,Asset>(); Asset[] catalog=Array.Empty<Asset>();
-        int version=-1,plotCount=-1; string ownPlot; Coroutine events; LineRenderer previewLine; Material previewMaterial; bool busy,meBusy; float lastRefresh;
+        int version=-1,plotCount=-1; string ownPlot,plotTiers; Coroutine events; LineRenderer previewLine; Material previewMaterial; bool busy,meBusy; float lastRefresh;
         string status="Connecting to the shared world…",origin=DefaultOrigin,naturalText="";
         NaturalResult preview; BuildCommand pendingCommand; string pendingKey; Asset selected; int floor,rotation;
         Vector3? targetLocal; string selectedPlacementId; Placement moving; bool inputEndpoint,showCatalog=true,showNatural;
         Vector2 scroll,touchStart;
         Texture2D panelTexture,buttonTexture,selectedTexture;
         Rect panelRect;
-        GUIStyle title,body,button,secondary,chosen,field;
+        GUIStyle title,body,button,secondary,chosen,field,plotLabel;
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Bootstrap(){if(FindFirstObjectByType<GenesisCity>()==null)new GameObject("GENESIS City Client").AddComponent<GenesisCity>();}
         void Start(){
@@ -35,7 +35,7 @@ namespace Genesis {
         void Connect(){
             if(events!=null)StopCoroutine(events);api?.StopEvents();
             try{api=new CityApi(origin);}catch(ArgumentException e){status=e.Message;return;}
-            session=null;citizen=null;pendingCommand=null;pendingKey=null;world=null;version=-1;plotCount=-1;ownPlot=null;selected=null;moving=null;targetLocal=null;byId.Clear();catalog=Array.Empty<Asset>();
+            session=null;citizen=null;pendingCommand=null;pendingKey=null;world=null;version=-1;plotCount=-1;ownPlot=null;plotTiers=null;selected=null;moving=null;targetLocal=null;byId.Clear();catalog=Array.Empty<Asset>();
             StartCoroutine(ConnectRoutine());
         }
         IEnumerator ConnectRoutine(){
@@ -47,7 +47,8 @@ namespace Genesis {
         void SyncWorld(WorldSnapshot snapshot){
             if(snapshot==null||snapshot.plots==null||snapshot.assets==null||snapshot.version<version)return;
             world=snapshot;string own=session?.property?.id;
-            if(plotCount!=snapshot.plots.Length||ownPlot!=own){geometry.SyncPlots(snapshot.plots,own);plotCount=snapshot.plots.Length;ownPlot=own;}
+            string tiers=string.Join("|",Array.ConvertAll(snapshot.plots,p=>p.id+":"+p.houseTier));
+            if(plotCount!=snapshot.plots.Length||ownPlot!=own||plotTiers!=tiers){geometry.SyncPlots(snapshot.plots,own);plotCount=snapshot.plots.Length;ownPlot=own;plotTiers=tiers;}
             if(version!=snapshot.version){version=snapshot.version;geometry.SyncAssets(snapshot,byId);}
             if(status.StartsWith("Connecting")||status.StartsWith("Loading"))status="World synchronized.";
         }
@@ -69,6 +70,7 @@ namespace Genesis {
             },Error);busy=false;Refresh();
         }
         void Update(){
+            geometry?.Animate(Time.unscaledTime);
             if(api!=null&&!busy&&Time.unscaledTime-lastRefresh>4.0f)Refresh();
             if(previewLine!=null){
                 previewLine.enabled=targetLocal.HasValue&&selected!=null&&session?.property!=null;
@@ -150,12 +152,26 @@ namespace Genesis {
             secondary=new GUIStyle(button);secondary.normal.background=buttonTexture;
             chosen=new GUIStyle(secondary);chosen.normal.background=selectedTexture;
             field=new GUIStyle(GUI.skin.textField){fontSize=13,wordWrap=true};
+            plotLabel=new GUIStyle(body){fontSize=11,alignment=TextAnchor.MiddleCenter,wordWrap=false};
+            plotLabel.normal.textColor=new Color(.93f,.98f,.95f);
         }
         void OnGUI(){
             InitStyles();float scale=Mathf.Max(.75f,Mathf.Min(1.4f,Screen.width/850f));
             var safe=Screen.safeArea;GUI.matrix=Matrix4x4.TRS(Vector3.zero,Quaternion.identity,new Vector3(scale,scale,1));
             float panelWidth=Mathf.Min(315,(safe.width/scale)*.75f),panelHeight=Mathf.Min(760,safe.height/scale-20);
             panelRect=new Rect(safe.x/scale+10,(Screen.height-safe.yMax)/scale+10,panelWidth,panelHeight);
+            if(world?.plots!=null&&sceneCamera!=null){
+                int drawn=0;
+                foreach(var plot in world.plots){
+                    if(string.IsNullOrWhiteSpace(plot.name)||drawn>=18)continue;
+                    Vector3 center=new Vector3(plot.x+plot.width/2,1.0f,plot.z+plot.depth/2),screen=sceneCamera.WorldToScreenPoint(center);
+                    if(screen.z<0||Vector3.Distance(sceneCamera.transform.position,center)>65)continue;
+                    string label=plot.name+(string.IsNullOrWhiteSpace(plot.houseTierLabel)?"":" · "+plot.houseTierLabel)+(plot.verifiedGitHub?" ✓":"");
+                    Vector2 size=plotLabel.CalcSize(new GUIContent(label));var rect=new Rect(screen.x/scale-size.x/2-7,(Screen.height-screen.y)/scale-size.y/2,size.x+14,size.y+5);
+                    if(panelRect.Overlaps(rect)||rect.x<0||rect.xMax>Screen.width/scale||rect.y<0||rect.yMax>Screen.height/scale)continue;
+                    GUI.DrawTexture(rect,panelTexture);GUI.Label(rect,label,plotLabel);drawn++;
+                }
+            }
             GUI.DrawTexture(panelRect,panelTexture);
             GUILayout.BeginArea(new Rect(panelRect.x+14,panelRect.y+12,panelRect.width-28,panelRect.height-24));
             GUILayout.Label("GENESIS",title);
