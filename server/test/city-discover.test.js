@@ -15,3 +15,13 @@ test('discovery reveals only explicitly declared country-level region',async()=>
  let n=0;const d=createDiscovery({fetchImpl:()=>Promise.resolve(Response.json(++n===1?{id:8,login:'someone',type:'User',location:'Town, India'}:{total_count:1}))});
  const r=await d('someone');assert.equal(r.country,'IN');assert.equal(r.profileLocation,'India');assert.ok(!JSON.stringify(r).includes('Town'));
 });
+
+test('OAuth app authenticates official public requests server-side and respects provider cooldown',async()=>{
+ let calls=0,now=1000;
+ const d=createDiscovery({clientId:'test-client',clientSecret:'test-secret',clock:()=>now,fetchImpl:async(url,opts)=>{
+  calls++;assert.equal(opts.headers.Authorization,'Basic '+Buffer.from('test-client:test-secret').toString('base64'));assert.ok(url.startsWith('https://api.github.com/'));
+  return new Response(null,{status:429,headers:{'retry-after':'90'}});
+ }});
+ await assert.rejects(()=>d('someone'),e=>e.status===429);await assert.rejects(()=>d('other'),/cooldown/);assert.equal(calls,1);
+ now+=91000;await assert.rejects(()=>d('other'),e=>e.status===429);assert.equal(calls,2);
+});
