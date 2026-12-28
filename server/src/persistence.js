@@ -32,7 +32,7 @@ export class Store {
  * from an ambiguous in-memory state. A process restart reacquires the lock.
  */
 export class PostgresStore {
-  constructor(connectionString){this.connectionString=connectionString;this.client=null;this.failed=false;}
+  constructor(connectionString){this.connectionString=connectionString;this.client=null;this.failed=false;this.writer=false;}
   async load(seed){
     const {Client}=await import('pg');
     this.client=new Client({connectionString:this.connectionString,connectionTimeoutMillis:8000,query_timeout:10000});
@@ -40,14 +40,27 @@ export class PostgresStore {
     try{
       await this.client.connect();
       const lock=await this.client.query('SELECT pg_try_advisory_lock(71157, 101042) AS locked');
-      if(!lock.rows[0]?.locked)throw new Error('Another GENESIS writer already owns this database.');
-      await this.client.query(await fs.readFile(new URL('../migrations/001_world.sql',import.meta.url),'utf8'));
+      this.writer=Boolean(lock.rows[0]?.locked);
+      if(this.writer)await this.client.query(await fs.readFile(new URL('../migrations/001_world.sql',import.meta.url),'utf8'));
       const result=await this.client.query('SELECT snapshot FROM genesis_world_state WHERE world_id = $1',['genesis-prime']);
       if(result.rows.length)return assertWorld(result.rows[0].snapshot);
+      if(!this.writer)throw new Error('World not initialized by current writer.');
       const state=createWorld(seed);await this.save(state);return state;
     }catch(e){await this.close().catch(()=>{});throw new Error('PostgreSQL world startup failed (database unavailable, invalid state, or writer lock unavailable).',{cause:e});}
   }
+  // Rolling deploy: a replacement process may serve persisted read-only state
+  // until the previous process releases its session lock. Reload on handover.
+  async refreshWriter(){
+    if(this.failed||!this.client)throw new Error('PostgreSQL connection unavailable.');
+    if(this.writer)return {writable:true};
+    const lock=await this.client.query('SELECT pg_try_advisory_lock(71157, 101042) AS locked');
+    this.writer=Boolean(lock.rows[0]?.locked);
+    const result=await this.client.query('SELECT snapshot FROM genesis_world_state WHERE world_id = $1',['genesis-prime']);
+    if(!result.rows.length)throw new Error('World snapshot unavailable.');
+    return {writable:this.writer,state:assertWorld(result.rows[0].snapshot)};
+  }
   async save(state){
+    if(!this.writer)throw new Error('PostgreSQL writer lock not held.');
     if(this.failed||!this.client)throw new Error('PostgreSQL connection unavailable.');
     await this.client.query(`INSERT INTO genesis_world_state(world_id,version,tick,snapshot)
       VALUES($1,$2,$3,$4::jsonb) ON CONFLICT(world_id) DO UPDATE
