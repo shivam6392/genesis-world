@@ -20,3 +20,7 @@ export function positionWithinPlot(asset:Asset,position:Vector,plot:Plot,angle=0
 }
 export function projectPoint(x:number,y:number,z:number){return {x:460+(x-z)*8.25,y:350+(x+z)*4-y*13}}
 export const number=(n:number)=>new Intl.NumberFormat('en',{maximumFractionDigits:0}).format(n)
+
+// Display windows vertically centred within their server-selected floor; no mutation of coordinates.
+export function displayLift(a:Asset,scale:Vector){return a.id==='window'?Math.max(0,(3-a.size.y*scale.y)/2):0}
+export const DEMO_PROFILES=['octocat','torvalds','gaearon','sindresorhus'] as const;
