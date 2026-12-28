@@ -36,3 +36,23 @@ body{background:#080c15}
 @media(max-width:760px){.hero{min-height:650px;padding:24px 20px;border-radius:18px}.hero-copy{max-width:100%}.hero h2{font-size:65px}.hero-index{margin-top:19px}.hero-meta{margin:17px 0}.hero p{max-width:280px;font-size:13px}.planet-stage{inset:48% 0 0}.hero-float{top:auto;bottom:180px;min-width:111px;padding:9px 11px}.stat-card{padding:13px}.stat-grid{margin:14px 0}.page-heading h1{font-size:33px}.planet-stage .planet-tag{left:10px;font-size:8px}.planet-controls{right:8px}}
 @media(max-width:390px){.hero{min-height:610px}.hero h2{font-size:57px}.hero-float{bottom:160px}}
 @media(prefers-reduced-motion:reduce){.primary:hover,.stat-card:hover{transform:none}}
+
+.planet-render:focus-visible,.planet-controls button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 5px #06110f;
+}
+.planet-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 64px;
+  max-width: calc(100% - 20px);
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: white;
+  background: #112438;
+  font-size: 13px;
+  pointer-events: none;
+  opacity: 0;
+}
+.planet-render:focus-visible + .planet-hint { opacity: 1; }

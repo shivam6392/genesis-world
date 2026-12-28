@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
+import {handlePlanetKey, type ViewControls} from './planetKeys';
+import {useEffect,useId,useRef,useState} from 'react';
 import * as THREE from 'three';
 import type {World} from './types';
 import {Minus,Plus,RotateCcw} from 'lucide-react';
@@ -37,11 +38,19 @@ function makeTexture(world:World|null){
  if(world&&terrain){for(const cr of world.creatures.slice(0,900)){const species=world.species.find(x=>x.id===cr.speciesId);if(!species)continue;ctx.fillStyle=species.color;ctx.globalAlpha=.88;ctx.beginPath();ctx.arc((cr.x+.5)/terrain.width*c.width,(cr.y+.5)/terrain.height*c.height,1.65,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1}
  return c;
 }
-type Controls={zoom:(by:number)=>void;reset:()=>void;texture:(world:World|null)=>void};
+type Controls=ViewControls & {texture:(world:World|null)=>void};
 export default function Planet({world}:{world:World|null}){
  const box=useRef<HTMLDivElement>(null),fallback=useRef<HTMLCanvasElement>(null),control=useRef<Controls|null>(null);
- const [webgl,setWebgl]=useState(true),[motion,setMotion]=useState(true);
- const activeMotion=useRef(true);
+ const hintId=useId();
+ const [webgl,setWebgl]=useState(true);
+ const [motion,setMotion]=useState(()=>!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+ const activeMotion=useRef(motion);
+ useEffect(()=>{
+   const preference=window.matchMedia('(prefers-reduced-motion: reduce)');
+   const sync=()=>setMotion(!preference.matches);
+   preference.addEventListener('change',sync);
+   return ()=>preference.removeEventListener('change',sync);
+ },[]);
  useEffect(()=>{activeMotion.current=motion},[motion]);
  useEffect(()=>{
    if(!box.current)return;
@@ -70,13 +79,18 @@ export default function Planet({world}:{world:World|null}){
    const ro=new ResizeObserver(resize);ro.observe(element);resize();
    const io=new IntersectionObserver(xs=>{visibility=xs[0]?.isIntersecting??true});io.observe(element);
    const down=(e:PointerEvent)=>{drag=true;px=e.clientX;py=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);renderer.domElement.style.cursor='grabbing'};
-   const move=(e:PointerEvent)=>{if(drag){planet.rotation.y+=(e.clientX-px)*.007;planet.rotation.x=Math.max(-1.25,Math.min(1.25,planet.rotation.x+(e.clientY-py)*.005));px=e.clientX;py=e.clientY;dirty=true}};
+   const rotate=(horizontal:number,vertical:number)=>{
+     planet.rotation.y+=horizontal;
+     planet.rotation.x=Math.max(-1.25,Math.min(1.25,planet.rotation.x+vertical));
+     dirty=true;
+   };
+   const move=(e:PointerEvent)=>{if(drag){rotate((e.clientX-px)*.007,(e.clientY-py)*.005);px=e.clientX;py=e.clientY}};
    const up=()=>{drag=false;renderer.domElement.style.cursor='grab'};
    const lose=(event:Event)=>{event.preventDefault();setWebgl(false)};
    renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',up);renderer.domElement.addEventListener('webglcontextlost',lose);
-   control.current={zoom:(by)=>{camera.position.z=Math.max(4.05,Math.min(7.5,camera.position.z+by));dirty=true},reset:()=>{planet.rotation.set(0,-.55,-.16);camera.position.z=5.3;dirty=true},texture:(newWorld)=>{texture.image=makeTexture(newWorld);texture.needsUpdate=true;dirty=true}};
-   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-   const step=(t:number)=>{frames=requestAnimationFrame(step);if(!visibility||document.hidden||t-prev<30)return;prev=t;if(!drag&&activeMotion.current&&!reduce){planet.rotation.y+=.0018;dirty=true}if(dirty){renderer.render(scene,camera);dirty=false}};
+   control.current={rotate,zoom:(by)=>{camera.position.z=Math.max(4.05,Math.min(7.5,camera.position.z+by));dirty=true},reset:()=>{planet.rotation.set(0,-.55,-.16);camera.position.z=5.3;dirty=true},texture:(newWorld)=>{texture.image=makeTexture(newWorld);texture.needsUpdate=true;dirty=true}};
+
+   const step=(t:number)=>{frames=requestAnimationFrame(step);if(!visibility||document.hidden||t-prev<30)return;prev=t;if(!drag&&activeMotion.current){planet.rotation.y+=.0018;dirty=true}if(dirty){renderer.render(scene,camera);dirty=false}};
    frames=requestAnimationFrame(step);
    return()=>{cancelAnimationFrame(frames);ro.disconnect();io.disconnect();renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',up);renderer.domElement.removeEventListener('webglcontextlost',lose);renderer.domElement.remove();sphere.dispose();material.dispose();texture.dispose();atmoGeo.dispose();atmoMat.dispose();starsGeo.dispose();starsMat.dispose();renderer.dispose();control.current=null;};
  },[]);
@@ -100,12 +114,18 @@ export default function Planet({world}:{world:World|null}){
   }
   ctx.clearRect(0,0,W,H);ctx.putImageData(im,0,0);
  } }},[world,webgl]);
- return <div className="planet-stage" aria-label={world?'Interactive visual representation of world terrain':'Illustrative planet preview. No live simulation data.'}>
+ return <div className="planet-stage" role="group" aria-label={world?'Interactive visual representation of world terrain':'Illustrative planet preview. No live simulation data.'}>
  <div className="planet-orbit orbit-one"/><div className="planet-orbit orbit-two"/><div className="planet-orbit orbit-three"/>
- <div ref={box} className={'planet-render '+(!webgl?'hidden':'')}/>
+ <div ref={box} className={'planet-render '+(!webgl?'hidden':'')}
+   role="group" aria-label="Planet explorer" tabIndex={webgl?0:undefined}
+   aria-describedby={webgl?hintId:undefined}
+   onKeyDown={event=>{
+     if(control.current && handlePlanetKey(event,control.current)) event.preventDefault();
+   }}/>
+ {webgl&&<span className="planet-hint" id={hintId}>Arrow keys rotate · + / − zoom · Home resets</span>}
  {!webgl&&<canvas className="planet-fallback" ref={fallback} width={920} height={660} aria-label="Shaded planetary terrain (2D fallback)"/>}
  <div className="planet-crosshair">✦</div>
  <div className="planet-tag"><span/> {world?'SYNCHRONIZED TERRAIN':'PLANET CONCEPT'}</div>
- <div className="planet-controls" aria-label="Planet controls">{webgl&&<><button aria-label="Zoom in" onClick={()=>control.current?.zoom(-.3)}><Plus size={16}/></button><button aria-label="Zoom out" onClick={()=>control.current?.zoom(.3)}><Minus size={16}/></button><button aria-label="Reset planet view" onClick={()=>control.current?.reset()}><RotateCcw size={15}/></button><button className="text-control" onClick={()=>setMotion(x=>!x)}>{motion?'Pause':'Spin'}</button></>}{!webgl&&<span>PLANET RENDER</span>}</div>
+ <div className="planet-controls" role="group" aria-label="Planet controls">{webgl&&<><button aria-label="Zoom in" onClick={()=>control.current?.zoom(-.3)}><Plus size={16}/></button><button aria-label="Zoom out" onClick={()=>control.current?.zoom(.3)}><Minus size={16}/></button><button aria-label="Reset planet view" onClick={()=>control.current?.reset()}><RotateCcw size={15}/></button><button className="text-control" aria-label={motion?'Pause rotation':'Start rotation'} onClick={()=>setMotion(x=>!x)}>{motion?'Pause':'Start'}</button></>}{!webgl&&<span>PLANET RENDER</span>}</div>
  </div>
 }
