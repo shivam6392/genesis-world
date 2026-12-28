@@ -65,6 +65,13 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
   const mutate=(fn)=>{
     const operation=queue.catch(()=>{}).then(async()=>{
       if(stopped||storageError)throw Object.assign(new Error('World storage is unavailable.'),{status:503});
+      if(store.refreshWriter){
+        try{
+          const handover=await store.refreshWriter();
+          if(handover.state)state=handover.state;
+          if(!handover.writable){stream.emit('world',JSON.stringify(snapshot(state)));throw Object.assign(new Error('World is temporarily read-only during writer handover.'),{status:503});}
+        }catch(e){if(e.status===503)throw e;storageError=e;throw Object.assign(new Error('World storage is unavailable.'),{status:503});}
+      }
       const candidate=structuredClone(state);
       const result=fn(candidate);
       try{await store.save(candidate);}catch(e){storageError=e;logger.error?.('World snapshot failed ('+(databaseUrl?'postgresql':'atomic-file')+').');throw Object.assign(new Error('World storage is unavailable.'),{status:503});}
@@ -79,7 +86,7 @@ export async function createServer({file=process.env.WORLD_FILE??path.resolve('d
   let timer;
   const schedule=()=>{
     if(stopped||!autoTick)return;
-    timer=setTimeout(async()=>{try{await tick();}catch(e){if(!stopped)logger.warn?.('Tick paused: world state unavailable.');}if(!storageError)schedule();},intervalMs);
+    timer=setTimeout(async()=>{try{await tick();}catch(e){if(!stopped&&storageError)logger.warn?.('Tick paused: world state unavailable.');}if(!storageError)schedule();},intervalMs);
     timer.unref?.();
   };
   const server=http.createServer(async(req,res)=>{
