@@ -12,12 +12,13 @@ function publicRegion(location){
  const code=aliases[tail]??countryCodes.find(c=>regionNames.of(c)?.toLowerCase()===tail);
  return code?{country:code,profileLocation:regionNames.of(code)}:{country:'GLOBAL',profileLocation:null};
 }
-export function createDiscovery({fetchImpl=fetch,clock=Date.now}={}){
- const cache=new Map();let active=0;
+export function createDiscovery({fetchImpl=fetch,clock=Date.now,clientId=process.env.GITHUB_CLIENT_ID??'',clientSecret=process.env.GITHUB_CLIENT_SECRET??''}={}){
+ const cache=new Map();let active=0,blockedUntil=0;
+ const authorization=clientId&&clientSecret?'Basic '+Buffer.from(clientId+':'+clientSecret).toString('base64'):null;
  async function api(path){
-  const response=await fetchImpl('https://api.github.com'+path,{headers:{Accept:'application/vnd.github+json','User-Agent':'GenesisWorld-public-discovery','X-GitHub-Api-Version':'2022-11-28'},signal:AbortSignal.timeout(5000),redirect:'error'});
+  const response=await fetchImpl('https://api.github.com'+path,{headers:{Accept:'application/vnd.github+json','User-Agent':'GenesisWorld-public-discovery','X-GitHub-Api-Version':'2022-11-28',...(authorization?{Authorization:authorization}:{})},signal:AbortSignal.timeout(5000),redirect:'error'});
   if(response.status===404)throw new CityError(404,'Public GitHub profile not found.');
-  if(response.status===429||response.status===403)throw new CityError(429,'GitHub public API limit reached; try later.');
+  if(response.status===429||response.status===403){const retry=Number(response.headers.get('retry-after')||0),reset=Number(response.headers.get('x-ratelimit-reset')||0)*1000;blockedUntil=Math.max(clock()+60000,retry?clock()+retry*1000:0,response.headers.get('x-ratelimit-remaining')==='0'?reset:0);throw new CityError(429,'GitHub public API limit reached; try later.');}
   if(!response.ok)throw new CityError(503,'GitHub public preview unavailable.');
   return response.json();
  }
@@ -25,6 +26,7 @@ export function createDiscovery({fetchImpl=fetch,clock=Date.now}={}){
   if(!validLogin(login))throw new CityError(400,'Enter a valid GitHub username.');
   const key=login.toLowerCase(),prior=cache.get(key),now=clock();
   if(prior&&prior.expires>now)return prior.value;
+  if(now<blockedUntil)throw new CityError(429,'GitHub public API cooldown; try later.');
   if(active>=MAX_ACTIVE)throw new CityError(429,'Public discovery busy; try later.');
   active++;
   try{
